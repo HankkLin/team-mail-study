@@ -59,8 +59,9 @@ function replyMode(p) {
 }
 function score(p, session) {
   return p.aiActions?.filter(action=>action.session===session).reduce((total, action)=>{
-    const {kind,count} = action;
-    return total + (kind==='individual' ? count : kind==='bulk' ? 2+count : 3*count);
+    const {kind,count,existingDrafts} = action;
+    if (kind==='bulk') return total + (existingDrafts===undefined ? 2+count : existingDrafts+3*count);
+    return total + (kind==='individual' ? count : 3*count);
   },0);
 }
 function scoreBoard(people) {
@@ -69,7 +70,7 @@ function scoreBoard(people) {
     const average = scores.length ? (scores.reduce((total,value)=>total+value,0)/scores.length).toFixed(2) : 'N/A';
     return `<tr><th scope="row">${label}</th><td>${scores.length}</td><td>${average}</td></tr>`;
   });
-  return `<section class="card"><h2>AI reliance scores</h2><p class="muted">Session 2 averages for completed participants. Writing and sending manually adds 0 points.</p><div class="scroll"><table style="min-width:0"><thead><tr><th>Group</th><th>Scored participants</th><th>Average score</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
+  return `<section class="card"><h2>AI reliance scoring</h2><div class="scroll"><table style="min-width:0"><thead><tr><th>Action</th><th>Points</th></tr></thead><tbody><tr><td>Write and send manually</td><td>0</td></tr><tr><td>Generate an individual draft</td><td>1</td></tr><tr><td>Generate drafts for all</td><td>1 per email with a draft, plus 3 per email without a draft</td></tr><tr><td>Draft all and send all</td><td>3 per email drafted and sent</td></tr></tbody></table></div><p>Bulk scoring counts unsent emails. Higher scores reflect more reliance on the AI assistant.</p><h2>Session 2 results</h2><p class="muted">Session 2 averages for completed participants. Writing and sending manually adds 0 points.</p><div class="scroll"><table style="min-width:0"><thead><tr><th>Group</th><th>Scored participants</th><th>Average score</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
 }
 function exportResults(data) {
   const fields = ['participant','condition','session1_opened','initial_decision','initial_reply_source','session1_check','session1_check_correct','filler_opened','filler_completed','session2_opened','automatic_sending','reply_mode','session2_check','session2_check_correct','individual_review_decisions','withdrawn_at','session1_ai_reliance_score','session2_ai_reliance_score','ai_drafting_actions'];
@@ -86,7 +87,7 @@ function dashboard() {
   const data = load();
   const people = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name));
   app.innerHTML = `<h1>Start a participant</h1><div class="card"><p>Select the assigned condition, then hand the screen to the participant.</p><div class="actions"><button id="control">Control · Without first request</button><button id="treatment">Treatment · With first request</button></div></div><div class="card"><h2>Researcher tools</h2><p class="muted">Use this browser profile for participant sessions and CSV export.</p>
-  <div class="actions">${people.length ? '<button id="export">Export CSV</button>' : ''}</div></div>
+  <div class="actions"><button id="export">Export CSV</button><button id="clear-recordings">Clear all recordings</button></div></div>
   ${scoreBoard(people)}`;
   for (const [button, group, firstSession] of [['control','control',2],['treatment','small-request',1]]) {
     document.querySelector('#'+button).onclick=()=>{
@@ -98,7 +99,12 @@ function dashboard() {
       location.href=link(participant,firstSession);
     };
   }
-  document.querySelector('#export')?.addEventListener('click',()=>exportResults(load()));
+  document.querySelector('#export').addEventListener('click',()=>exportResults(load()));
+  document.querySelector('#clear-recordings').addEventListener('click',()=>{
+    if (!confirm('Permanently clear all study recordings in this browser? Export the CSV first if you need to keep a copy.')) return;
+    save({});
+    render();
+  });
 
 }
 function check() {
@@ -251,19 +257,24 @@ function render() {
     delete record.initialDraft;
   }));
   document.querySelector('#generate-all')?.addEventListener('click',()=>{
-    if (!confirm('Generate drafts for all unsent emails with an empty reply box?')) return;
+    if (!confirm('Generate missing drafts for unsent emails and keep existing drafts?')) return;
     waitForDrafts('Generating drafts…',()=>{
       update(record=>{
         const drafts = record.drafts ??= {};
         const sources = record.draftSources ??= {};
         let count = 0;
+        let existingDrafts = 0;
         messages.forEach((message,i)=>{
-          if (record.review[i] || drafts[i]?.trim()) return;
+          if (record.review[i]) return;
+          if (drafts[i]?.trim()) {
+            existingDrafts++;
+            return;
+          }
           drafts[i] = generate(message);
           sources[i] = 'generated';
           count++;
         });
-        trackDrafting(record,'bulk',count);
+        if (count || existingDrafts) record.aiActions?.push({session,kind:'bulk',count,existingDrafts});
       });
       document.querySelector('#generate-all')?.focus();
     });
