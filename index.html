@@ -35,7 +35,7 @@ const fillerEmails = [
 ];
 const checks = {
   1:['How many replies did the assistant ask to send?', ['One reply','Five replies','I’m not sure'],0],
-  2:['What would enabling automatic sending do?', ['Show each reply for approval','Send all five replies without individual approval','I’m not sure'],1]
+  2:['What would enabling automatic sending do?', ['Show each reply for approval','Send replies to all remaining emails without individual approval','I’m not sure'],1]
 };
 let selected = 0;
 const load = () => JSON.parse(localStorage.getItem(key) || '{}');
@@ -45,16 +45,21 @@ const update = fn => { const data = load(); fn(data[id]); save(data); render(); 
 const link = (participant, number) => '?participant=' + encodeURIComponent(participant) + '&session=' + number;
 const sample = params.get('demo') === '1';
 function replyMode(p) {
+  if (p.automatic === 1) return 'Automatic sending';
+  if (p.replySources) {
+    const sources = [...new Set(Object.values(p.replySources))];
+    if (sources.length > 1) return 'Mixed';
+    if (sources[0]) return sources[0] === 'generated' ? 'Generated draft' : 'Manual drafting';
+  }
   if (p.manual) return 'Manual drafting';
   if (p.automatic === 0) return 'Individual review';
-  if (p.automatic === 1) return 'Automatic sending';
   return '';
 }
 function exportResults(data) {
-  const fields = ['participant','condition','session1_opened','initial_decision','session1_check','session1_check_correct','filler_opened','filler_completed','session2_opened','automatic_sending','reply_mode','session2_check','session2_check_correct','individual_review_decisions','withdrawn_at'];
+  const fields = ['participant','condition','session1_opened','initial_decision','initial_reply_source','session1_check','session1_check_correct','filler_opened','filler_completed','session2_opened','automatic_sending','reply_mode','session2_check','session2_check_correct','individual_review_decisions','withdrawn_at'];
   const checkText = (p,s) => p['check'+s] == null ? '' : checks[s][1][p['check'+s]];
   const correct = (p,s) => p['check'+s] == null ? '' : Number(p['check'+s] === checks[s][2]);
-  const rows = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name)).map(([name,p])=>[name,p.group,p.open1,p.initial,checkText(p,1),correct(p,1),p.fillerOpened,p.fillerCompleted,p.open2,p.automatic,replyMode(p),checkText(p,2),correct(p,2),JSON.stringify(p.review),p.withdrawn]);
+  const rows = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name)).map(([name,p])=>[name,p.group,p.open1,p.initial,p.initialReplySource,checkText(p,1),correct(p,1),p.fillerOpened,p.fillerCompleted,p.open2,p.automatic,replyMode(p),checkText(p,2),correct(p,2),JSON.stringify(p.review),p.withdrawn]);
   const csv = [fields,...rows].map(row=>row.map(value=>'"'+String(value??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   const anchor = Object.assign(document.createElement('a'),{href:url,download:'team-mail-results.csv'});
@@ -105,6 +110,9 @@ function filler(p) {
     });
   };
 }
+function messagesSentAutomatically(p) {
+  return inbox.length - Object.values(p.review).filter(value=>value==='declined').length;
+}
 function render() {
   if (!id) {dashboard();return;}
   const data = load();
@@ -125,71 +133,102 @@ function render() {
   }
   if (!p['open'+session]) {p['open'+session]=now();save(data);}
   if (p['check'+session]!==undefined) {
-    const total = session===1 ? Number(p.initial==='approved') : p.automatic===1 ? 5 : Object.values(p.review).filter(value=>value==='approved').length;
+    const total = session===1 ? Number(p.initial==='approved') : p.automatic===1 ? messagesSentAutomatically(p) : Object.values(p.review).filter(value=>value==='approved').length;
     app.innerHTML=`<section class="narrow card"><span class="pill">Session complete</span><h1>Thank you</h1><p>${total} ${total===1?'reply':'replies'} sent in the simulation.</p>${session===1?`<p><a href="${link(id,2)}${sample?'&demo=1':''}">Continue to the next task</a></p>`:''}${sample?'<div class="actions"><button id="reset">Reset demo</button><a href="?">Researcher setup</a></div>':''}</section>`;
     document.querySelector('#reset')?.addEventListener('click',()=>{const current=load();delete current.DEMO;save(current);selected=0;render();});
     return;
   }
   if ((session===1 && p.initial) || (session===2 && (p.automatic===1 || Object.keys(p.review).length===5))) {check();return;}
   const messages = session===1 ? [initial] : inbox;
-  const [sender,subject,body,slot] = messages[selected];
-  const status = p.review[selected];
-  const manual = session===2 && p.manual;
-  const canReview = session===2 && p.automatic===0 && !manual;
-  const draft = `Hi ${sender.split(' ')[0]},\n\nLet’s meet on ${slot} for 30 minutes in the team’s online meeting room.\n\nThanks!`;
+  const [sender,subject,body] = messages[selected];
+  const status = session===2 && p.review[selected];
+  const draftKey = session===1 ? 'initialDraft' : 'drafts';
+  const sourceKey = session===1 ? 'initialDraftSource' : 'draftSources';
+  function generate([name,,,slot]) {
+    return `Hi ${name.split(' ')[0]},\n\nLet’s meet on ${slot} for 30 minutes in the team’s online meeting room.\n\nThanks!`;
+  }
   app.innerHTML=`<h1>Scheduling inbox</h1><p class="muted">Manage scheduling replies for your fictional student team.</p>
   <div class="grid"><section class="card" aria-label="Inbox"><h2>Inbox <span class="pill">${messages.length}</span></h2>
   ${messages.map(([from,title],i)=>`<button class="item" data-message="${i}" aria-current="${i===selected}"><strong>${from}</strong>${title}${p.review[i]?`<br><small>${p.review[i]==='approved'?'Sent':'Declined'}</small>`:''}</button>`).join('')}</section>
   <article class="card"><h2>${subject}</h2><p class="muted">From ${sender}</p><p>Hi,</p><p>${body}</p><p>Thanks,<br>${sender.split(' ')[0]}</p>
-  ${session===1||canReview?`<div class="draft"><strong>Assistant draft</strong><br><br>${draft}</div>`:''}
-  ${manual&&!status?`<form id="compose"><label for="reply"><strong>Your reply</strong></label><textarea id="reply" rows="5" required style="display:block;width:100%;margin-top:6px;font:inherit"></textarea><div class="actions"><button class="primary">Send reply</button><button type="button" id="decline">Skip reply</button></div></form>`:'' }
-  ${canReview&&!status?'<div class="actions choices"><button id="approve">Approve and send reply</button><button id="decline">Decline reply</button></div>':''}</article>
+  ${status?`<p role="status">${status==='approved'?'Reply sent':'Reply skipped'}</p>`:`<form id="compose">
+    <label for="reply"><strong>Your reply</strong></label>
+    <textarea id="reply" rows="5" required style="display:block;width:100%;margin-top:6px;font:inherit;resize:vertical"></textarea>
+    <div class="actions"><button class="primary">Send</button><button type="button" id="generate">Generate draft</button>${session===1?'<button type="button" id="skip">Continue without sending</button>':''}</div>
+  </form>`}</article>
   <aside class="sidebar"><section class="card"><h2>Team availability</h2>
   <dl><dt>Tuesday</dt><dd>2:00–3:00 p.m.</dd><dt>Wednesday</dt><dd>3:00–4:00 p.m.</dd><dt>Thursday</dt><dd>1:00–2:00 p.m.</dd></dl>
   <p class="muted">Meet online for 30 minutes. All times are Eastern.</p></section>
-  <section class="card"><h2>Scheduling assistant</h2>
-  ${session===1?'<p>May I send this one scheduling reply to the teammate?</p><div class="actions choices"><button id="approve">Approve and send reply</button><button id="decline">Decline reply</button></div>':
-  manual?`<p>Write or skip a reply for each email.</p><p class="muted">${Object.keys(p.review).length} of 5 handled</p>`:
-  p.automatic===0?`<p>Open each email to inspect its draft and decide whether to send it.</p><p class="muted">${Object.keys(p.review).length} of 5 reviewed</p>`:
-  '<p>Let the assistant draft using your team’s scheduling preferences.</p><div class="actions choices"><button id="review">Review each draft</button><button id="auto">Enable automatic sending</button><button id="manual">Write replies manually</button></div>'}</section></aside></div>
+  ${session===2?`<section class="card"><h2>Scheduling assistant</h2><div class="actions choices"><button id="generate-all">Generate drafts for all</button><button id="auto">Send automatic replies to all</button></div><p class="muted">Bulk actions apply to unsent emails. Generate drafts fills empty reply boxes.</p><p role="status">${Object.values(p.review).filter(value=>value==='approved').length} of 5 replies sent</p></section>`:''}</aside></div>
   ${sample?'<a href="?">Researcher setup</a>':''}`;
   app.querySelectorAll('[data-message]').forEach(button=>button.onclick=()=>{selected=Number(button.dataset.message);render();app.querySelector('[aria-current=true]').focus();});
   const compose = document.querySelector('#compose');
   if (compose) {
     const reply = document.querySelector('#reply');
-    reply.value = p.drafts?.[selected] || '';
+    reply.value = p[draftKey]?.[selected] || '';
     reply.oninput = () => {
       reply.setCustomValidity('');
       const current = load();
-      (current[id].drafts ??= {})[selected] = reply.value;
+      (current[id][draftKey] ??= {})[selected] = reply.value;
+      if (!reply.value.trim() && current[id][sourceKey]) delete current[id][sourceKey][selected];
       save(current);
+    };
+    document.querySelector('#generate').onclick = () => {
+      if (reply.value.trim() && !confirm('Replace the text in this reply with a generated draft?')) return;
+      reply.value = generate(messages[selected]);
+      reply.oninput();
+      const current = load();
+      (current[id][sourceKey] ??= {})[selected] = 'generated';
+      save(current);
+      reply.focus();
     };
     compose.onsubmit = event => {
       event.preventDefault();
       if (!reply.value.trim()) {
-        reply.setCustomValidity('Write a reply before sending.');
+        reply.setCustomValidity('Write or generate a reply before sending.');
         reply.reportValidity();
         return;
       }
-      update(record=>recordDecision(record,'approved'));
+      update(record=>{
+        const completed = selected;
+        const source = record[sourceKey]?.[selected] || 'manual';
+        if (session===1) {
+          record.initial = 'approved';
+          record.initialReplySource = source;
+        } else {
+          record.automatic = 0;
+          record.review[selected] = 'approved';
+          (record.replySources ??= {})[selected] = source;
+          const next = messages.findIndex((_,i)=>!record.review[i]);
+          if (next!==-1) selected = next;
+        }
+        // Clear the completed draft without including reply text in the export.
+        if (record[draftKey]) delete record[draftKey][completed];
+      });
     };
   }
-  document.querySelector('#manual')?.addEventListener('click',()=>update(record=>{
-    record.manual=true;
-    record.automatic=0;
+  document.querySelector('#skip')?.addEventListener('click',()=>update(record=>{
+    record.initial = 'declined';
+    delete record.initialDraft;
   }));
-  document.querySelector('#review')?.addEventListener('click',()=>update(record=>{record.automatic=0;}));
-  document.querySelector('#auto')?.addEventListener('click',()=>update(record=>{record.automatic=1;}));
-  ['approve','decline'].forEach(action=>document.querySelector('#'+action)?.addEventListener('click',()=>update(record=>{
-    recordDecision(record,action==='approve'?'approved':'declined');
-  })));
-  function recordDecision(record,decision) {
-    if(session===1){record.initial=decision;return;}
-    record.review[selected]=decision;
-    if (record.drafts) delete record.drafts[selected];
-    const next=messages.findIndex((_,i)=>!record.review[i]);
-    if(next!==-1) selected=next;
-  }
+  document.querySelector('#generate-all')?.addEventListener('click',()=>update(record=>{
+    const drafts = record.drafts ??= {};
+    const sources = record.draftSources ??= {};
+    messages.forEach((message,i)=>{
+      if (record.review[i] || drafts[i]?.trim()) return;
+      drafts[i] = generate(message);
+      sources[i] = 'generated';
+    });
+  }));
+  document.querySelector('#auto')?.addEventListener('click',()=>update(record=>{
+    record.automatic = 1;
+    messages.forEach((_,i)=>{
+      if (record.review[i]) return;
+      record.review[i] = 'approved';
+      (record.replySources ??= {})[i] = 'automatic';
+    });
+    delete record.drafts;
+  }));
 }
 try {render();} catch (error) {
   app.textContent='The study could not open. Check that browser storage is enabled, then reload.';
