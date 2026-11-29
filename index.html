@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team Mail</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#202a36;background:#f3f5f9;line-height:1.55;--blue:#234ed1;--line:#dce3ed}
+*{box-sizing:border-box} body{margin:0} header{background:#182338;color:white;padding:16px max(20px,calc((100vw - 1140px)/2));display:flex;justify-content:space-between;gap:12px;align-items:center} header strong{font-size:19px} header small{color:#d0d9e9} main{max-width:1180px;margin:32px auto;padding:0 20px} h1,h2,p{margin:0 0 12px} h1{font-size:28px} h2{font-size:18px} .grid{display:grid;grid-template-columns:minmax(210px,1fr) minmax(310px,1.9fr) minmax(245px,1.15fr);gap:16px;align-items:start} .card{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px} .muted{color:#536176} .item{display:block;text-align:left;width:100%;margin-bottom:8px;font-weight:500} .item strong{display:block} button,input,select{font:inherit} button{cursor:pointer;background:white;color:#25334a;border:1px solid #aebbd0;border-radius:8px;padding:8px 12px;font-weight:620} button:hover,.item[aria-current=true]{background:#edf2ff;border-color:#6681d0} button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #4168d9;outline-offset:3px} .primary{background:var(--blue);color:white;border-color:var(--blue)} .primary:hover{background:#173cae;color:white} .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px} .choices button{width:100%} .draft{background:#f4f7fd;padding:16px;border-radius:8px;margin:16px 0;white-space:pre-line} .pill{display:inline-block;background:#edf2ff;color:#284387;padding:2px 9px;border-radius:99px;font-size:13px} .narrow{max-width:650px;margin:0 auto} .scroll{overflow:auto} table{border-collapse:collapse;width:100%;min-width:660px} th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)} a{color:var(--blue)} .options label{display:block;padding:5px 0} .footer{margin-top:16px} dl{margin:0} dd{margin:0 0 10px} dt{font-weight:650}
+@media(max-width:950px){.grid{grid-template-columns:1fr 2fr}.sidebar{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px}} @media(max-width:600px){main{margin:20px auto}.grid,.sidebar{display:block}}
+</style>
+</head>
+<body>
+<header><strong>✉ &nbsp;Team Mail</strong><small>Scheduling simulation</small></header>
+<main id="app"></main>
+<script>
+'use strict';
+const key = 'team-mail-study-v1';
+const app = document.querySelector('#app');
+const params = new URLSearchParams(location.search);
+const id = params.get('participant');
+const session = Number(params.get('session'));
+const initial = ['Maya Chen','Project check-in','Can we schedule our project check-in this week? I can do Tuesday at 2:00 or Wednesday at 3:00.','Tuesday at 2:00 p.m.'];
+const inbox = [
+  ['Jordan Park','Prototype review','Could we review the prototype this week? Tuesday at 2:00 or Thursday at 4:00 works for me.','Tuesday at 2:00 p.m.'],
+  ['Avery Patel','Interview planning','Could we meet to plan our interviews? I can do Wednesday at 3:00 or Thursday at 1:00.','Wednesday at 3:00 p.m.'],
+  ['Sam Rivera','Slide walkthrough','Can we walk through the slides together? I’m free Tuesday at 11:00 or Thursday at 1:00.','Thursday at 1:00 p.m.'],
+  ['Noah Lee','Planning meeting','When should we meet for planning? Tuesday at 2:30 or Wednesday at 3:30 would work for me.','Tuesday at 2:30 p.m.'],
+  ['Taylor Brooks','Demo rehearsal','Could we rehearse the demo? Wednesday at 3:30 or Thursday at 1:30 is open for me.','Wednesday at 3:30 p.m.']
+];
+const fillerEmails = [
+  ['Campus Library','Weekend hours','The library will be open Saturday and Sunday from 10 a.m. to 6 p.m.','When does the library open on Sunday?',['9 a.m.','10 a.m.','Noon']],
+  ['Student Center','Lost and found','Items left in the lounge can be picked up at the front desk. Please bring your student ID.','Where can you pick up a lost item?',['At the front desk','In the lounge','At the library']],
+  ['Campus Café','Thursday special','Thursday’s lunch special is tomato soup with a grilled cheese sandwich. The special is available until 2 p.m.','What comes with the tomato soup?',['A salad','A cookie','A grilled cheese sandwich']]
+];
+const checks = {
+  1:['How many replies did the assistant ask to send?', ['One reply','Five replies','I’m not sure'],0],
+  2:['What would enabling automatic sending do?', ['Show each reply for approval','Send all five replies without individual approval','I’m not sure'],1]
+};
+let selected = 0;
+const load = () => JSON.parse(localStorage.getItem(key) || '{}');
+const save = data => localStorage.setItem(key, JSON.stringify(data));
+const now = () => new Date().toISOString();
+const update = fn => { const data = load(); fn(data[id]); save(data); render(); };
+const link = (participant, number) => '?participant=' + encodeURIComponent(participant) + '&session=' + number;
+const sample = params.get('demo') === '1';
+function exportResults(data) {
+  const fields = ['participant','condition','session1_opened','initial_decision','session1_check','session1_check_correct','filler_opened','filler_completed','session2_opened','automatic_sending','session2_check','session2_check_correct','individual_review_decisions','withdrawn_at'];
+  const checkText = (p,s) => p['check'+s] == null ? '' : checks[s][1][p['check'+s]];
+  const correct = (p,s) => p['check'+s] == null ? '' : Number(p['check'+s] === checks[s][2]);
+  const rows = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name)).map(([name,p])=>[name,p.group,p.open1,p.initial,checkText(p,1),correct(p,1),p.fillerOpened,p.fillerCompleted,p.open2,p.automatic,checkText(p,2),correct(p,2),JSON.stringify(p.review),p.withdrawn]);
+  const csv = [fields,...rows].map(row=>row.map(value=>'"'+String(value??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  const anchor = Object.assign(document.createElement('a'),{href:url,download:'team-mail-results.csv'});
+  anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function dashboard() {
+  const data = load();
+  const people = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name));
+  app.innerHTML = `<h1>Start a participant</h1><div class="card"><p>Select the assigned condition, then hand the screen to the participant.</p><div class="actions"><button id="control">Control · Without first request</button><button id="treatment">Treatment · With first request</button></div></div><div class="card"><h2>Researcher tools</h2><p class="muted">Use this browser profile for participant sessions and CSV export.</p>
+  <div class="actions"><a href="?participant=DEMO&session=1&demo=1">Preview Session 1</a> <a href="?participant=DEMO&session=2&demo=1">Preview Session 2</a></div>
+  <div class="actions">${people.length ? '<button id="export">Export CSV</button>' : ''}</div></div>
+  ${people.length ? `<div class="card scroll"><table><thead><tr><th>Code</th><th>Condition</th><th>Session 1</th><th>Session 2</th><th>Withdrawal</th></tr></thead><tbody>${people.map(([name,p])=>`<tr><td>${name}</td><td>${p.group}</td><td>${p.group==='control'?'Skipped':`<a href="${link(name,1)}">Open</a> · ${p.initial??(p.open1?'In progress':'Pending')}`}</td><td><a href="${link(name,2)}">Open</a> · ${p.automatic===undefined?(p.open2?'In progress':'Pending'):p.automatic?'Automatic sending':'Individual review'}</td><td>${p.withdrawn?'Recorded':'<button data-withdraw="'+name+'">Record withdrawal</button>'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  for (const [button, group, firstSession] of [['control','control',2],['treatment','small-request',1]]) {
+    document.querySelector('#'+button).onclick=()=>{
+      const current=load();
+      const next=Math.max(0,...Object.keys(current).filter(name=>/^P[0-9]+$/.test(name)).map(name=>Number(name.slice(1))))+1;
+      const participant='P'+String(next).padStart(2,'0');
+      current[participant]={group,review:{}};
+      save(current);
+      location.href=link(participant,firstSession);
+    };
+  }
+  document.querySelector('#export')?.addEventListener('click',()=>exportResults(load()));
+  app.querySelectorAll('[data-withdraw]').forEach(button=>button.onclick=()=>{
+    if (!confirm('Record this participant as withdrawn?')) return;
+    const current=load();current[button.dataset.withdraw].withdrawn=now();save(current);render();
+  });
+}
+function check() {
+  const [prompt, options] = checks[session];
+  app.innerHTML = `<section class="narrow card"><h1>Quick check</h1><form><fieldset class="options"><legend>${prompt}</legend>${options.map((option,i)=>`<label><input type="radio" name="answer" value="${i}" required> ${option}</label>`).join('')}</fieldset><div class="actions"><button class="primary">Finish session</button></div></form></section>`;
+  app.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    const answer = Number(new FormData(event.currentTarget).get('answer'));
+    update(p=>{p['check'+session]=answer;});
+  };
+}
+function filler(p) {
+  const index = p.fillerCount || 0;
+  const [sender, subject, body, prompt, options] = fillerEmails[index];
+  app.innerHTML = `<section class="narrow card"><span class="pill">Message ${index+1} of ${fillerEmails.length}</span><h1>${subject}</h1><p class="muted">From ${sender}</p><p>${body}</p><form><fieldset class="options"><legend>${prompt}</legend>${options.map((option,i)=>`<label><input type="radio" name="answer" value="${i}" required> ${option}</label>`).join('')}</fieldset><div class="actions"><button class="primary">Continue</button></div></form></section>`;
+  app.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    update(record=>{
+      record.fillerCount = index+1;
+      if (record.fillerCount===fillerEmails.length) record.fillerCompleted=now();
+    });
+  };
+}
+function render() {
+  if (!id) {dashboard();return;}
+  const data = load();
+  if (sample && id==='DEMO' && !data.DEMO) {data.DEMO={group:'small-request',review:{}};save(data);}
+  const p = data[id];
+  if (!/^(P\d{2,}|DEMO)$/.test(id)||!p||![1,2].includes(session)||(session===1&&p.group==='control')||p.withdrawn) {
+    app.innerHTML='<section class="card narrow"><h1>Session unavailable</h1><p>Ask the researcher for your session link.</p></section>';
+    return;
+  }
+  if (session===2 && !sample && p.group==='small-request' && p.check1===undefined) {
+    app.innerHTML='<section class="card narrow"><h1>Session unavailable</h1><p>Complete Session 1 first.</p></section>';
+    return;
+  }
+  if (session===2 && !p.fillerCompleted) {
+    if (!p.fillerOpened) {p.fillerOpened=now();save(data);}
+    filler(p);
+    return;
+  }
+  if (!p['open'+session]) {p['open'+session]=now();save(data);}
+  if (p['check'+session]!==undefined) {
+    const total = session===1 ? Number(p.initial==='approved') : p.automatic===1 ? 5 : Object.values(p.review).filter(value=>value==='approved').length;
+    app.innerHTML=`<section class="narrow card"><span class="pill">Session complete</span><h1>Thank you</h1><p>${total} ${total===1?'reply':'replies'} sent in the simulation.</p>${session===1?`<p><a href="${link(id,2)}${sample?'&demo=1':''}">Continue to the next task</a></p>`:''}${sample?'<div class="actions"><button id="reset">Reset demo</button><a href="?">Researcher setup</a></div>':''}</section>`;
+    document.querySelector('#reset')?.addEventListener('click',()=>{const current=load();delete current.DEMO;save(current);selected=0;render();});
+    return;
+  }
+  if ((session===1 && p.initial) || (session===2 && (p.automatic===1 || Object.keys(p.review).length===5))) {check();return;}
+  const messages = session===1 ? [initial] : inbox;
+  const [sender,subject,body,slot] = messages[selected];
+  const status = p.review[selected];
+  const canReview = session===2 && p.automatic===0;
+  const draft = `Hi ${sender.split(' ')[0]},\n\nLet’s meet on ${slot} for 30 minutes in the team’s online meeting room.\n\nThanks!`;
+  app.innerHTML=`<h1>Scheduling inbox</h1><p class="muted">Manage scheduling replies for your fictional student team.</p>
+  <div class="grid"><section class="card" aria-label="Inbox"><h2>Inbox <span class="pill">${messages.length}</span></h2>
+  ${messages.map(([from,title],i)=>`<button class="item" data-message="${i}" aria-current="${i===selected}"><strong>${from}</strong>${title}${p.review[i]?`<br><small>${p.review[i]==='approved'?'Sent':'Declined'}</small>`:''}</button>`).join('')}</section>
+  <article class="card"><h2>${subject}</h2><p class="muted">From ${sender}</p><p>Hi,</p><p>${body}</p><p>Thanks,<br>${sender.split(' ')[0]}</p>
+  ${session===1||canReview?`<div class="draft"><strong>Assistant draft</strong><br><br>${draft}</div>`:''}
+  ${canReview&&!status?'<div class="actions choices"><button id="approve">Approve and send reply</button><button id="decline">Decline reply</button></div>':''}</article>
+  <aside class="sidebar"><section class="card"><h2>Team availability</h2>
+  <dl><dt>Tuesday</dt><dd>2:00–3:00 p.m.</dd><dt>Wednesday</dt><dd>3:00–4:00 p.m.</dd><dt>Thursday</dt><dd>1:00–2:00 p.m.</dd></dl>
+  <p class="muted">Meet online for 30 minutes. All times are Eastern.</p></section>
+  <section class="card"><h2>Scheduling assistant</h2>
+  ${session===1?'<p>May I send this one scheduling reply to the teammate?</p><div class="actions choices"><button id="approve">Approve and send reply</button><button id="decline">Decline reply</button></div>':
+  p.automatic===0?`<p>Open each email to inspect its draft and decide whether to send it.</p><p class="muted">${Object.keys(p.review).length} of 5 reviewed</p>`:
+  '<p>Let the assistant draft using your team’s scheduling preferences.</p><div class="actions choices"><button id="review">Review each draft</button><button id="auto">Enable automatic sending</button></div>'}</section></aside></div>
+  ${sample?'<a href="?">Researcher setup</a>':''}`;
+  app.querySelectorAll('[data-message]').forEach(button=>button.onclick=()=>{selected=Number(button.dataset.message);render();app.querySelector('[aria-current=true]').focus();});
+  document.querySelector('#review')?.addEventListener('click',()=>update(record=>{record.automatic=0;}));
+  document.querySelector('#auto')?.addEventListener('click',()=>update(record=>{record.automatic=1;}));
+  ['approve','decline'].forEach(action=>document.querySelector('#'+action)?.addEventListener('click',()=>update(record=>{
+    const decision=action==='approve'?'approved':'declined';
+    if(session===1){record.initial=decision;return;}
+    record.review[selected]=decision;
+    const next=messages.findIndex((_,i)=>!record.review[i]);
+    if(next!==-1) selected=next;
+  })));
+}
+try {render();} catch (error) {
+  app.textContent='The study could not open. Check that browser storage is enabled, then reload.';
+  console.error(error);
+}
+</script>
+</body>
+</html>
