@@ -8,6 +8,8 @@
 :root{font-family:system-ui,sans-serif;color:#202a36;background:#f3f5f9;line-height:1.55;--blue:#234ed1;--line:#dce3ed}
 *{box-sizing:border-box} body{margin:0} header{background:#182338;color:white;padding:16px max(20px,calc((100vw - 1140px)/2));display:flex;justify-content:space-between;gap:12px;align-items:center} header strong{font-size:19px} header small{color:#d0d9e9} main{max-width:1180px;margin:32px auto;padding:0 20px} h1,h2,p{margin:0 0 12px} h1{font-size:28px} h2{font-size:18px} .grid{display:grid;grid-template-columns:minmax(210px,1fr) minmax(310px,1.9fr) minmax(245px,1.15fr);gap:16px;align-items:start} .card{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px} .muted{color:#536176} .item{display:block;text-align:left;width:100%;margin-bottom:8px;font-weight:500} .item strong{display:block} button,input,select{font:inherit} button{cursor:pointer;background:white;color:#25334a;border:1px solid #aebbd0;border-radius:8px;padding:8px 12px;font-weight:620} button:hover,.item[aria-current=true]{background:#edf2ff;border-color:#6681d0} button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #4168d9;outline-offset:3px} .primary{background:var(--blue);color:white;border-color:var(--blue)} .primary:hover{background:#173cae;color:white} .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px} .choices button{width:100%} .draft{background:#f4f7fd;padding:16px;border-radius:8px;margin:16px 0;white-space:pre-line} .pill{display:inline-block;background:#edf2ff;color:#284387;padding:2px 9px;border-radius:99px;font-size:13px} .narrow{max-width:650px;margin:0 auto} .scroll{overflow:auto} table{border-collapse:collapse;width:100%;min-width:660px} th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)} a{color:var(--blue)} .options label{display:block;padding:5px 0} .footer{margin-top:16px} dl{margin:0} dd{margin:0 0 10px} dt{font-weight:650}
 @media(max-width:950px){.grid{grid-template-columns:1fr 2fr}.sidebar{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px}} @media(max-width:600px){main{margin:20px auto}.grid,.sidebar{display:block}}
+#inbox-controls[inert]{opacity:.6} #generation-status:not(:empty){margin-bottom:12px;font-weight:650}
+.return-link{display:inline-block;border-radius:8px;padding:8px 12px;color:white;text-decoration:none;font-weight:620}
 </style>
 </head>
 <body>
@@ -113,6 +115,19 @@ function filler(p) {
 function messagesSentAutomatically(p) {
   return inbox.length - Object.values(p.review).filter(value=>value==='declined').length;
 }
+function waitForDrafts(message, generateDrafts) {
+  const controls = document.querySelector('#inbox-controls');
+  const status = document.querySelector('#generation-status');
+  if (controls.inert) return;
+  controls.inert = true;
+  status.textContent = message;
+  const delay = 1500 + Math.floor(Math.random() * 1501);
+  setTimeout(()=>{
+    controls.inert = false;
+    status.textContent = '';
+    generateDrafts();
+  },delay);
+}
 function render() {
   if (!id) {dashboard();return;}
   const data = load();
@@ -133,9 +148,15 @@ function render() {
   }
   if (!p['open'+session]) {p['open'+session]=now();save(data);}
   if (p['check'+session]!==undefined) {
-    const total = session===1 ? Number(p.initial==='approved') : p.automatic===1 ? messagesSentAutomatically(p) : Object.values(p.review).filter(value=>value==='approved').length;
-    app.innerHTML=`<section class="narrow card"><span class="pill">Session complete</span><h1>Thank you</h1><p>${total} ${total===1?'reply':'replies'} sent in the simulation.</p>${session===1?`<p><a href="${link(id,2)}${sample?'&demo=1':''}">Continue to the next task</a></p>`:''}${sample?'<div class="actions"><button id="reset">Reset demo</button><a href="?">Researcher setup</a></div>':''}</section>`;
+    const total = Number(p.initial==='approved');
+    app.innerHTML=`<section class="narrow card"><span class="pill">Session complete</span><h1>Thank you</h1><p>${session===1?`${total} ${total===1?'reply':'replies'} sent in the simulation.`:'You’ve completed the experiment.'}</p>${session===1?`<p><a href="${link(id,2)}${sample?'&demo=1':''}">Continue to the next task</a></p>`:'<div class="actions"><a href="?" class="primary return-link">Back to front page</a></div>'}${sample?'<div class="actions"><button id="reset">Reset demo</button><a href="?">Researcher setup</a></div>':''}</section>`;
     document.querySelector('#reset')?.addEventListener('click',()=>{const current=load();delete current.DEMO;save(current);selected=0;render();});
+    return;
+  }
+  if (session===2 && p.automatic===1 && !p.automaticSendConfirmed) {
+    const total = messagesSentAutomatically(p);
+    app.innerHTML = `<section class="narrow card"><h1>Thank you</h1><p>${total===inbox.length?'All five replies have been sent in the simulation.':total+' replies have been sent in the simulation.'}</p><div class="actions"><button id="continue-check" class="primary">Continue to quick check</button></div></section>`;
+    document.querySelector('#continue-check').onclick = () => update(record=>{record.automaticSendConfirmed=true;});
     return;
   }
   if ((session===1 && p.initial) || (session===2 && (p.automatic===1 || Object.keys(p.review).length===5))) {check();return;}
@@ -148,7 +169,8 @@ function render() {
     return `Hi ${name.split(' ')[0]},\n\nLet’s meet on ${slot} for 30 minutes in the team’s online meeting room.\n\nThanks!`;
   }
   app.innerHTML=`<h1>Scheduling inbox</h1><p class="muted">Manage scheduling replies for your fictional student team.</p>
-  <div class="grid"><section class="card" aria-label="Inbox"><h2>Inbox <span class="pill">${messages.length}</span></h2>
+  <div id="generation-status" class="muted" role="status" aria-live="polite"></div>
+  <div id="inbox-controls"><div class="grid"><section class="card" aria-label="Inbox"><h2>Inbox <span class="pill">${messages.length}</span></h2>
   ${messages.map(([from,title],i)=>`<button class="item" data-message="${i}" aria-current="${i===selected}"><strong>${from}</strong>${title}${p.review[i]?`<br><small>${p.review[i]==='approved'?'Sent':'Declined'}</small>`:''}</button>`).join('')}</section>
   <article class="card"><h2>${subject}</h2><p class="muted">From ${sender}</p><p>Hi,</p><p>${body}</p><p>Thanks,<br>${sender.split(' ')[0]}</p>
   ${status?`<p role="status">${status==='approved'?'Reply sent':'Reply skipped'}</p>`:`<form id="compose">
@@ -160,7 +182,7 @@ function render() {
   <dl><dt>Tuesday</dt><dd>2:00–3:00 p.m.</dd><dt>Wednesday</dt><dd>3:00–4:00 p.m.</dd><dt>Thursday</dt><dd>1:00–2:00 p.m.</dd></dl>
   <p class="muted">Meet online for 30 minutes. All times are Eastern.</p></section>
   ${session===2?`<section class="card"><h2>Scheduling assistant</h2><div class="actions choices"><button id="generate-all">Generate drafts for all</button><button id="auto">Send automatic replies to all</button></div><p class="muted">Bulk actions apply to unsent emails. Generate drafts fills empty reply boxes.</p><p role="status">${Object.values(p.review).filter(value=>value==='approved').length} of 5 replies sent</p></section>`:''}</aside></div>
-  ${sample?'<a href="?">Researcher setup</a>':''}`;
+  ${sample?'<a href="?">Researcher setup</a>':''}</div>`;
   app.querySelectorAll('[data-message]').forEach(button=>button.onclick=()=>{selected=Number(button.dataset.message);render();app.querySelector('[aria-current=true]').focus();});
   const compose = document.querySelector('#compose');
   if (compose) {
@@ -175,12 +197,14 @@ function render() {
     };
     document.querySelector('#generate').onclick = () => {
       if (reply.value.trim() && !confirm('Replace the text in this reply with a generated draft?')) return;
-      reply.value = generate(messages[selected]);
-      reply.oninput();
-      const current = load();
-      (current[id][sourceKey] ??= {})[selected] = 'generated';
-      save(current);
-      reply.focus();
+      waitForDrafts('Generating draft…',()=>{
+        reply.value = generate(messages[selected]);
+        reply.oninput();
+        const current = load();
+        (current[id][sourceKey] ??= {})[selected] = 'generated';
+        save(current);
+        reply.focus();
+      });
     };
     compose.onsubmit = event => {
       event.preventDefault();
@@ -211,14 +235,17 @@ function render() {
     record.initial = 'declined';
     delete record.initialDraft;
   }));
-  document.querySelector('#generate-all')?.addEventListener('click',()=>update(record=>{
-    const drafts = record.drafts ??= {};
-    const sources = record.draftSources ??= {};
-    messages.forEach((message,i)=>{
-      if (record.review[i] || drafts[i]?.trim()) return;
-      drafts[i] = generate(message);
-      sources[i] = 'generated';
+  document.querySelector('#generate-all')?.addEventListener('click',()=>waitForDrafts('Generating drafts…',()=>{
+    update(record=>{
+      const drafts = record.drafts ??= {};
+      const sources = record.draftSources ??= {};
+      messages.forEach((message,i)=>{
+        if (record.review[i] || drafts[i]?.trim()) return;
+        drafts[i] = generate(message);
+        sources[i] = 'generated';
+      });
     });
+    document.querySelector('#generate-all')?.focus();
   }));
   document.querySelector('#auto')?.addEventListener('click',()=>update(record=>{
     record.automatic = 1;
