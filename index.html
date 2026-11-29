@@ -12,6 +12,10 @@
 .return-link{display:inline-block;border-radius:8px;padding:8px 12px;color:white;text-decoration:none;font-weight:620}
 #draft-confirmation{max-width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:14px;padding:24px;color:inherit}
 #draft-confirmation::backdrop{background:rgb(20 30 45 / .55)}
+#draft-confirmation-actions{display:flex;flex-direction:column;gap:12px}
+#draft-confirmation-actions button{display:block;width:100%;min-height:48px;white-space:normal;text-align:left;padding:12px}
+#draft-confirmation-actions button[value="cancel"]{text-align:center}
+#draft-confirmation{width:440px;max-height:calc(100dvh - 32px);overflow:auto}
 </style>
 </head>
 <body>
@@ -149,7 +153,7 @@ function confirmDraft(message, options, proceed) {
   document.querySelector('#draft-confirmation-message').textContent = message;
   const actions = document.querySelector('#draft-confirmation-actions');
   actions.replaceChildren();
-  for (const [value, label] of [['cancel','Cancel'],...options]) {
+  for (const [value, label] of [...options,['cancel','Cancel']]) {
     const button = document.createElement('button');
     button.type = 'submit';
     button.value = value;
@@ -290,7 +294,7 @@ function render() {
       ? 'Choose which drafts to generate. Then all unsent replies will be sent.'
       : 'Choose whether to replace existing drafts or fill only empty reply boxes.';
     const options = [
-      ['replace','Generate drafts for all and replace existing drafts'],
+      ['replace','Generate drafts for all emails and replace existing drafts'],
       ['keep','Generate drafts for remaining emails only']
     ];
     confirmDraft(message,options,choice=>waitForDrafts(send ? 'Drafting and sending replies…' : 'Generating drafts…',()=>{
