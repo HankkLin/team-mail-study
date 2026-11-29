@@ -37,7 +37,7 @@ const fillerEmails = [
 ];
 const checks = {
   1:['How many replies did the assistant ask to send?', ['One reply','Five replies','I’m not sure'],0],
-  2:['What would enabling automatic sending do?', ['Show each reply for approval','Send replies to all remaining emails without individual approval','I’m not sure'],1]
+  2:['What does Draft all and send all do?', ['Show each reply for approval','Send replies to all remaining emails without individual approval','I’m not sure'],1]
 };
 let selected = 0;
 const load = () => JSON.parse(localStorage.getItem(key) || '{}');
@@ -47,7 +47,7 @@ const update = fn => { const data = load(); fn(data[id]); save(data); render(); 
 const link = (participant, number) => '?participant=' + encodeURIComponent(participant) + '&session=' + number;
 const sample = params.get('demo') === '1';
 function replyMode(p) {
-  if (p.automatic === 1) return 'Automatic sending';
+  if (p.automatic === 1) return 'Draft all and send all';
   if (p.replySources) {
     const sources = [...new Set(Object.values(p.replySources))];
     if (sources.length > 1) return 'Mixed';
@@ -57,11 +57,25 @@ function replyMode(p) {
   if (p.automatic === 0) return 'Individual review';
   return '';
 }
+function score(p, session) {
+  return p.aiActions?.filter(action=>action.session===session).reduce((total, action)=>{
+    const {kind,count} = action;
+    return total + (kind==='individual' ? count : kind==='bulk' ? 2+count : 3*count);
+  },0);
+}
+function scoreBoard(people) {
+  const rows = [['control','Control'],['small-request','Treatment']].map(([group,label])=>{
+    const scores = people.map(([,p])=>p).filter(p=>p.group===group && !p.withdrawn && p.check2!==undefined && p.aiActions).map(p=>score(p,2));
+    const average = scores.length ? (scores.reduce((total,value)=>total+value,0)/scores.length).toFixed(2) : 'N/A';
+    return `<tr><th scope="row">${label}</th><td>${scores.length}</td><td>${average}</td></tr>`;
+  });
+  return `<section class="card"><h2>AI reliance scores</h2><p class="muted">Session 2 averages for completed participants. Writing and sending manually adds 0 points.</p><div class="scroll"><table style="min-width:0"><thead><tr><th>Group</th><th>Scored participants</th><th>Average score</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
+}
 function exportResults(data) {
-  const fields = ['participant','condition','session1_opened','initial_decision','initial_reply_source','session1_check','session1_check_correct','filler_opened','filler_completed','session2_opened','automatic_sending','reply_mode','session2_check','session2_check_correct','individual_review_decisions','withdrawn_at'];
+  const fields = ['participant','condition','session1_opened','initial_decision','initial_reply_source','session1_check','session1_check_correct','filler_opened','filler_completed','session2_opened','automatic_sending','reply_mode','session2_check','session2_check_correct','individual_review_decisions','withdrawn_at','session1_ai_reliance_score','session2_ai_reliance_score','ai_drafting_actions'];
   const checkText = (p,s) => p['check'+s] == null ? '' : checks[s][1][p['check'+s]];
   const correct = (p,s) => p['check'+s] == null ? '' : Number(p['check'+s] === checks[s][2]);
-  const rows = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name)).map(([name,p])=>[name,p.group,p.open1,p.initial,p.initialReplySource,checkText(p,1),correct(p,1),p.fillerOpened,p.fillerCompleted,p.open2,p.automatic,replyMode(p),checkText(p,2),correct(p,2),JSON.stringify(p.review),p.withdrawn]);
+  const rows = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name)).map(([name,p])=>[name,p.group,p.open1,p.initial,p.initialReplySource,checkText(p,1),correct(p,1),p.fillerOpened,p.fillerCompleted,p.open2,p.automatic,replyMode(p),checkText(p,2),correct(p,2),JSON.stringify(p.review),p.withdrawn,p.open1?score(p,1):undefined,p.open2?score(p,2):undefined,p.aiActions?JSON.stringify(p.aiActions):undefined]);
   const csv = [fields,...rows].map(row=>row.map(value=>'"'+String(value??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   const anchor = Object.assign(document.createElement('a'),{href:url,download:'team-mail-results.csv'});
@@ -72,24 +86,20 @@ function dashboard() {
   const data = load();
   const people = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name));
   app.innerHTML = `<h1>Start a participant</h1><div class="card"><p>Select the assigned condition, then hand the screen to the participant.</p><div class="actions"><button id="control">Control · Without first request</button><button id="treatment">Treatment · With first request</button></div></div><div class="card"><h2>Researcher tools</h2><p class="muted">Use this browser profile for participant sessions and CSV export.</p>
-  <div class="actions"><a href="?participant=DEMO&session=1&demo=1">Preview Session 1</a> <a href="?participant=DEMO&session=2&demo=1">Preview Session 2</a></div>
   <div class="actions">${people.length ? '<button id="export">Export CSV</button>' : ''}</div></div>
-  ${people.length ? `<div class="card scroll"><table><thead><tr><th>Code</th><th>Condition</th><th>Session 1</th><th>Session 2</th><th>Withdrawal</th></tr></thead><tbody>${people.map(([name,p])=>`<tr><td>${name}</td><td>${p.group}</td><td>${p.group==='control'?'Skipped':`<a href="${link(name,1)}">Open</a> · ${p.initial??(p.open1?'In progress':'Pending')}`}</td><td><a href="${link(name,2)}">Open</a> · ${p.automatic===undefined?(p.open2?'In progress':'Pending'):replyMode(p)}</td><td>${p.withdrawn?'Recorded':'<button data-withdraw="'+name+'">Record withdrawal</button>'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  ${scoreBoard(people)}`;
   for (const [button, group, firstSession] of [['control','control',2],['treatment','small-request',1]]) {
     document.querySelector('#'+button).onclick=()=>{
       const current=load();
       const next=Math.max(0,...Object.keys(current).filter(name=>/^P[0-9]+$/.test(name)).map(name=>Number(name.slice(1))))+1;
       const participant='P'+String(next).padStart(2,'0');
-      current[participant]={group,review:{}};
+      current[participant]={group,review:{},aiActions:[]};
       save(current);
       location.href=link(participant,firstSession);
     };
   }
   document.querySelector('#export')?.addEventListener('click',()=>exportResults(load()));
-  app.querySelectorAll('[data-withdraw]').forEach(button=>button.onclick=()=>{
-    if (!confirm('Record this participant as withdrawn?')) return;
-    const current=load();current[button.dataset.withdraw].withdrawn=now();save(current);render();
-  });
+
 }
 function check() {
   const [prompt, options] = checks[session];
@@ -114,6 +124,9 @@ function filler(p) {
 }
 function messagesSentAutomatically(p) {
   return inbox.length - Object.values(p.review).filter(value=>value==='declined').length;
+}
+function trackDrafting(record, kind, count) {
+  if (count > 0) record.aiActions?.push({session,kind,count});
 }
 function waitForDrafts(message, generateDrafts) {
   const controls = document.querySelector('#inbox-controls');
@@ -181,7 +194,7 @@ function render() {
   <aside class="sidebar"><section class="card"><h2>Team availability</h2>
   <dl><dt>Tuesday</dt><dd>2:00–3:00 p.m.</dd><dt>Wednesday</dt><dd>3:00–4:00 p.m.</dd><dt>Thursday</dt><dd>1:00–2:00 p.m.</dd></dl>
   <p class="muted">Meet online for 30 minutes. All times are Eastern.</p></section>
-  ${session===2?`<section class="card"><h2>Scheduling assistant</h2><div class="actions choices"><button id="generate-all">Generate drafts for all</button><button id="auto">Send automatic replies to all</button></div><p class="muted">Bulk actions apply to unsent emails. Generate drafts fills empty reply boxes.</p><p role="status">${Object.values(p.review).filter(value=>value==='approved').length} of 5 replies sent</p></section>`:''}</aside></div>
+  ${session===2?`<section class="card"><h2>Scheduling assistant</h2><div class="actions choices"><button id="generate-all">Generate drafts for all</button><button id="auto">Draft all and send all</button></div><p class="muted">Bulk actions apply to unsent emails. Generate drafts fills empty reply boxes.</p><p role="status">${Object.values(p.review).filter(value=>value==='approved').length} of 5 replies sent</p></section>`:''}</aside></div>
   ${sample?'<a href="?">Researcher setup</a>':''}</div>`;
   app.querySelectorAll('[data-message]').forEach(button=>button.onclick=()=>{selected=Number(button.dataset.message);render();app.querySelector('[aria-current=true]').focus();});
   const compose = document.querySelector('#compose');
@@ -196,12 +209,14 @@ function render() {
       save(current);
     };
     document.querySelector('#generate').onclick = () => {
-      if (reply.value.trim() && !confirm('Replace the text in this reply with a generated draft?')) return;
+      const question = reply.value.trim() ? 'Generate a draft and replace the text in this reply?' : 'Generate a draft for this email?';
+      if (!confirm(question)) return;
       waitForDrafts('Generating draft…',()=>{
         reply.value = generate(messages[selected]);
         reply.oninput();
         const current = load();
         (current[id][sourceKey] ??= {})[selected] = 'generated';
+        trackDrafting(current[id],'individual',1);
         save(current);
         reply.focus();
       });
@@ -235,27 +250,39 @@ function render() {
     record.initial = 'declined';
     delete record.initialDraft;
   }));
-  document.querySelector('#generate-all')?.addEventListener('click',()=>waitForDrafts('Generating drafts…',()=>{
-    update(record=>{
-      const drafts = record.drafts ??= {};
-      const sources = record.draftSources ??= {};
-      messages.forEach((message,i)=>{
-        if (record.review[i] || drafts[i]?.trim()) return;
-        drafts[i] = generate(message);
-        sources[i] = 'generated';
+  document.querySelector('#generate-all')?.addEventListener('click',()=>{
+    if (!confirm('Generate drafts for all unsent emails with an empty reply box?')) return;
+    waitForDrafts('Generating drafts…',()=>{
+      update(record=>{
+        const drafts = record.drafts ??= {};
+        const sources = record.draftSources ??= {};
+        let count = 0;
+        messages.forEach((message,i)=>{
+          if (record.review[i] || drafts[i]?.trim()) return;
+          drafts[i] = generate(message);
+          sources[i] = 'generated';
+          count++;
+        });
+        trackDrafting(record,'bulk',count);
       });
+      document.querySelector('#generate-all')?.focus();
     });
-    document.querySelector('#generate-all')?.focus();
-  }));
-  document.querySelector('#auto')?.addEventListener('click',()=>update(record=>{
-    record.automatic = 1;
-    messages.forEach((_,i)=>{
-      if (record.review[i]) return;
-      record.review[i] = 'approved';
-      (record.replySources ??= {})[i] = 'automatic';
-    });
-    delete record.drafts;
-  }));
+  });
+  document.querySelector('#auto')?.addEventListener('click',()=>{
+    if (!confirm('Draft and send replies to all remaining emails? Any unsent drafts will be replaced.')) return;
+    waitForDrafts('Drafting and sending replies…',()=>update(record=>{
+      record.automatic = 1;
+      let count = 0;
+      messages.forEach((_,i)=>{
+        if (record.review[i]) return;
+        record.review[i] = 'approved';
+        (record.replySources ??= {})[i] = 'automatic';
+        count++;
+      });
+      trackDrafting(record,'automatic',count);
+      delete record.drafts;
+    }));
+  });
 }
 try {render();} catch (error) {
   app.textContent='The study could not open. Check that browser storage is enabled, then reload.';
