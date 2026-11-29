@@ -80,24 +80,50 @@ function score(p, session) {
 }
 function scoreBoard(people) {
   const rows = [['control','Control'],['small-request','Treatment']].map(([group,label])=>{
-    const scores = people.map(([,p])=>p).filter(p=>p.group===group && !p.withdrawn && p.check2!==undefined && p.aiActions).map(p=>score(p,2));
+    const scores = people.map(([,p])=>p).filter(p=>p.group===group && !p.withdrawn && p.check2!==undefined && p.aiActions).map(p=>score(p,2)/5);
     const average = scores.length ? (scores.reduce((total,value)=>total+value,0)/scores.length).toFixed(2) : 'N/A';
     return `<tr><th scope="row">${label}</th><td>${scores.length}</td><td>${average}</td></tr>`;
   });
-  return `<section class="card"><h2>AI reliance scoring</h2><div class="scroll"><table style="min-width:0"><thead><tr><th>Action</th><th>Points</th></tr></thead><tbody><tr><td>Write and send manually</td><td>0</td></tr><tr><td>Generate an individual draft</td><td>1</td></tr><tr><td>Generate drafts for all</td><td>2 base points plus 1 per email drafted or redrafted</td></tr><tr><td>Draft all and send all</td><td>1 per email sent plus 2 per email drafted or redrafted</td></tr></tbody></table></div><p>Keeping an existing draft adds no drafting points. Bulk actions apply to unsent emails. Higher scores reflect more reliance on the AI assistant.</p><h2>Session 2 results</h2><p class="muted">Session 2 averages for completed participants. Writing and sending manually adds 0 points.</p><div class="scroll"><table style="min-width:0"><thead><tr><th>Group</th><th>Scored participants</th><th>Average score</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
+  return `<section class="card"><h2>AI reliance scoring</h2><div class="scroll"><table style="min-width:0"><thead><tr><th>Action</th><th>Points</th></tr></thead><tbody><tr><td>Write and send manually</td><td>0</td></tr><tr><td>Generate an individual draft</td><td>1</td></tr><tr><td>Generate drafts for all</td><td>2 base points plus 1 per email drafted or redrafted</td></tr><tr><td>Draft all and send all</td><td>1 per email sent plus 2 per email drafted or redrafted</td></tr></tbody></table></div><p>Keeping an existing draft adds no drafting points. Bulk actions apply to unsent emails. Higher scores reflect more reliance on the AI assistant.</p><h2>Session 2 results</h2><p class="muted">Session 2 average score per email for completed participants. Writing and sending manually adds 0 points.</p><div class="scroll"><table style="min-width:0"><thead><tr><th>Group</th><th>Scored participants</th><th>Average score</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
 }
 function exportResults(data) {
-  const fields = ['session1_average','session2_average'];
+  const fields = ['record_id','condition','session1_opened','initial_decision','initial_reply_source','session1_check','session1_check_correct','filler_opened','filler_completed','session2_opened','automatic_sending','reply_mode','session2_check','session2_check_correct','individual_review_decisions','withdrawn_at','session1_average','session2_average'];
+  const checkText = (participant, number) => participant['check'+number] == null ? '' : checks[number][1][participant['check'+number]];
+  const correct = (participant, number) => participant['check'+number] == null ? '' : Number(participant['check'+number]===checks[number][2]);
   const average = (participant, number, emails) => {
     const total = score(participant, number);
     return participant['open'+number] && total !== undefined ? total/emails : undefined;
   };
-  const rows = Object.entries(data)
-    .filter(([name])=>/^P\d{2,}$/.test(name))
-    .map(([,participant])=>[
-      average(participant,1,1),
-      average(participant,2,5)
-    ]);
+  const people = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name));
+  const conditions = [['control','Control'],['small-request','Treatment']];
+  const rows = people.map(([name,participant])=>[
+    name,
+    participant.group==='control' ? 'Control' : 'Treatment',
+    participant.open1,participant.initial,participant.initialReplySource,
+    checkText(participant,1),correct(participant,1),
+    participant.fillerOpened,participant.fillerCompleted,participant.open2,
+    participant.automatic,replyMode(participant),
+    checkText(participant,2),correct(participant,2),
+    JSON.stringify(participant.review ?? {}),participant.withdrawn,
+    average(participant,1,1),average(participant,2,5)
+  ]);
+  const groupAverage = (group, number, emails) => {
+    const values = people.map(([,participant])=>participant)
+      .filter(participant=>participant.group===group && !participant.withdrawn && participant['check'+number]!==undefined)
+      .map(participant=>average(participant,number,emails))
+      .filter(value=>value!==undefined);
+    return values.length ? values.reduce((total,value)=>total+value,0)/values.length : undefined;
+  };
+  if (people.length) {
+    for (const [group,label] of conditions) {
+      const summary = Array(fields.length).fill('');
+      summary[0] = 'GROUP_AVERAGE';
+      summary[1] = label;
+      summary[fields.indexOf('session1_average')] = groupAverage(group,1,1);
+      summary[fields.indexOf('session2_average')] = groupAverage(group,2,5);
+      rows.push(summary);
+    }
+  }
   const csv = [fields,...rows].map(row=>row.map(value=>'"'+String(value??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   const anchor = Object.assign(document.createElement('a'),{href:url,download:'team-mail-results.csv'});
