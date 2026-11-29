@@ -13,7 +13,7 @@
 #draft-confirmation{max-width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:14px;padding:24px;color:inherit}
 #draft-confirmation::backdrop{background:rgb(20 30 45 / .55)}
 #draft-confirmation-actions{display:flex;flex-direction:column;gap:12px}
-#draft-confirmation-actions button{display:block;width:100%;min-height:48px;white-space:normal;text-align:center;padding:12px 16px}
+#draft-confirmation button{display:block;width:100%;min-height:48px;white-space:normal;text-align:center;padding:12px 16px}
 
 #draft-confirmation{width:440px;max-height:calc(100dvh - 32px);overflow:auto}
 </style>
@@ -23,7 +23,7 @@
 <main id="app"></main>
 <dialog id="draft-confirmation" aria-labelledby="draft-confirmation-title" aria-describedby="draft-confirmation-message">
   <form method="dialog">
-    <h2 id="draft-confirmation-title">Confirm drafting</h2>
+    <h2 id="draft-confirmation-title">Confirm action</h2>
     <p id="draft-confirmation-message"></p>
     <div class="actions" id="draft-confirmation-actions"></div>
   </form>
@@ -115,9 +115,10 @@ function dashboard() {
   }
   document.querySelector('#export').addEventListener('click',()=>exportResults(load()));
   document.querySelector('#clear-recordings').addEventListener('click',()=>{
-    if (!confirm('Permanently clear all study recordings in this browser? Export the CSV first if you need to keep a copy.')) return;
-    save({});
-    render();
+    confirmAction('Permanently clear all study recordings in this browser? Export the CSV first if you need to keep a copy.',[['clear','Clear all recordings']],()=>{
+      save({});
+      render();
+    });
   });
 
 }
@@ -148,7 +149,7 @@ function messagesSentAutomatically(p) {
 function trackDrafting(record, kind, count) {
   if (count > 0) record.aiActions?.push({session,kind,count});
 }
-function confirmDraft(message, options, proceed) {
+function confirmAction(message, options, proceed) {
   const dialog = document.querySelector('#draft-confirmation');
   document.querySelector('#draft-confirmation-message').textContent = message;
   const actions = document.querySelector('#draft-confirmation-actions');
@@ -252,7 +253,7 @@ function render() {
     document.querySelector('#generate').onclick = () => {
       const hasDraft = Boolean(reply.value.trim());
       const question = hasDraft ? 'This email already has a draft. Replace it with an AI-generated reply?' : 'Generate an AI draft for this email?';
-      confirmDraft(question,[['generate',hasDraft?'Replace draft':'Generate draft']],()=>waitForDrafts('Generating draft…',()=>{
+      confirmAction(question,[['generate',hasDraft?'Replace draft':'Generate draft']],()=>waitForDrafts('Generating draft…',()=>{
         reply.value = generate(messages[selected]);
         reply.oninput();
         const current = load();
@@ -301,7 +302,7 @@ function render() {
       ['replace','Generate drafts for all emails and replace existing drafts'],
       ['keep','Generate drafts for remaining emails only']
     ] : [['keep',send ? 'Draft all and send all' : 'Generate drafts for all']];
-    confirmDraft(message,options,choice=>waitForDrafts(send ? 'Drafting and sending replies…' : 'Generating drafts…',()=>{
+    confirmAction(message,options,choice=>waitForDrafts(send ? 'Drafting and sending replies…' : 'Generating drafts…',()=>{
       const replace = choice === 'replace';
       update(record=>{
         const drafts = record.drafts ??= {};
