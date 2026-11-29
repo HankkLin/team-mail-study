@@ -87,9 +87,8 @@ function scoreBoard(people) {
   return `<section class="card"><h2>AI reliance scoring</h2><div class="scroll"><table style="min-width:0"><thead><tr><th>Action</th><th>Points</th></tr></thead><tbody><tr><td>Write and send manually</td><td>0</td></tr><tr><td>Generate an individual draft</td><td>1</td></tr><tr><td>Generate drafts for all</td><td>2 base points plus 1 per email drafted or redrafted</td></tr><tr><td>Draft all and send all</td><td>1 per email sent plus 2 per email drafted or redrafted</td></tr></tbody></table></div><p>Keeping an existing draft adds no drafting points. Bulk actions apply to unsent emails. Higher scores reflect more reliance on the AI assistant.</p><h2>Session 2 results</h2><p class="muted">Session 2 average score per email for completed participants. Writing and sending manually adds 0 points.</p><div class="scroll"><table style="min-width:0"><thead><tr><th>Group</th><th>Scored participants</th><th>Average score</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
 }
 function exportResults(data) {
-  const fields = ['record_id','condition','session1_opened','initial_decision','initial_reply_source','session1_check','session1_check_correct','filler_opened','filler_completed','session2_opened','automatic_sending','reply_mode','session2_check','session2_check_correct','individual_review_decisions','withdrawn_at','session1_average','session2_average'];
+  const fields = ['record_id','condition','initial_decision','reply_mode','session2_check','individual_review_decisions','session1_total_score','session1_average','session2_total_score','session2_average'];
   const checkText = (participant, number) => participant['check'+number] == null ? '' : checks[number][1][participant['check'+number]];
-  const correct = (participant, number) => participant['check'+number] == null ? '' : Number(participant['check'+number]===checks[number][2]);
   const average = (participant, number, emails) => {
     const total = score(participant, number);
     return participant['open'+number] && total !== undefined ? total/emails : undefined;
@@ -99,13 +98,10 @@ function exportResults(data) {
   const rows = people.map(([name,participant])=>[
     name,
     participant.group==='control' ? 'Control' : 'Treatment',
-    participant.open1,participant.initial,participant.initialReplySource,
-    checkText(participant,1),correct(participant,1),
-    participant.fillerOpened,participant.fillerCompleted,participant.open2,
-    participant.automatic,replyMode(participant),
-    checkText(participant,2),correct(participant,2),
-    JSON.stringify(participant.review ?? {}),participant.withdrawn,
-    average(participant,1,1),average(participant,2,5)
+    participant.initial,replyMode(participant),checkText(participant,2),
+    JSON.stringify(participant.review ?? {}),
+    average(participant,1,1),average(participant,1,1),
+    average(participant,2,1),average(participant,2,5)
   ]);
   const groupAverage = (group, number, emails) => {
     const values = people.map(([,participant])=>participant)
@@ -119,6 +115,8 @@ function exportResults(data) {
       const summary = Array(fields.length).fill('');
       summary[0] = 'GROUP_AVERAGE';
       summary[1] = label;
+      summary[fields.indexOf('session1_total_score')] = groupAverage(group,1,1);
+      summary[fields.indexOf('session2_total_score')] = groupAverage(group,2,1);
       summary[fields.indexOf('session1_average')] = groupAverage(group,1,1);
       summary[fields.indexOf('session2_average')] = groupAverage(group,2,5);
       rows.push(summary);
