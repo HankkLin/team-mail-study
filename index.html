@@ -10,11 +10,20 @@
 @media(max-width:950px){.grid{grid-template-columns:1fr 2fr}.sidebar{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px}} @media(max-width:600px){main{margin:20px auto}.grid,.sidebar{display:block}}
 #inbox-controls[inert]{opacity:.6} #generation-status:not(:empty){margin-bottom:12px;font-weight:650}
 .return-link{display:inline-block;border-radius:8px;padding:8px 12px;color:white;text-decoration:none;font-weight:620}
+#draft-confirmation{max-width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:14px;padding:24px;color:inherit}
+#draft-confirmation::backdrop{background:rgb(20 30 45 / .55)}
 </style>
 </head>
 <body>
 <header><strong>✉ &nbsp;Team Mail</strong><small>Scheduling simulation</small></header>
 <main id="app"></main>
+<dialog id="draft-confirmation" aria-labelledby="draft-confirmation-title" aria-describedby="draft-confirmation-message">
+  <form method="dialog">
+    <h2 id="draft-confirmation-title">Confirm drafting</h2>
+    <p id="draft-confirmation-message"></p>
+    <div class="actions" id="draft-confirmation-actions"></div>
+  </form>
+</dialog>
 <script>
 'use strict';
 const key = 'team-mail-study-v1';
@@ -135,6 +144,25 @@ function messagesSentAutomatically(p) {
 function trackDrafting(record, kind, count) {
   if (count > 0) record.aiActions?.push({session,kind,count});
 }
+function confirmDraft(message, options, proceed) {
+  const dialog = document.querySelector('#draft-confirmation');
+  document.querySelector('#draft-confirmation-message').textContent = message;
+  const actions = document.querySelector('#draft-confirmation-actions');
+  actions.replaceChildren();
+  for (const [value, label] of [['cancel','Cancel'],...options]) {
+    const button = document.createElement('button');
+    button.type = 'submit';
+    button.value = value;
+    button.textContent = label;
+    button.autofocus = value === 'cancel';
+    actions.append(button);
+  }
+  dialog.returnValue = 'cancel';
+  dialog.onclose = ()=>{
+    if (dialog.returnValue !== 'cancel') proceed(dialog.returnValue);
+  };
+  dialog.showModal();
+}
 function waitForDrafts(message, generateDrafts) {
   const controls = document.querySelector('#inbox-controls');
   const status = document.querySelector('#generation-status');
@@ -216,9 +244,9 @@ function render() {
       save(current);
     };
     document.querySelector('#generate').onclick = () => {
-      const question = reply.value.trim() ? 'Generate a draft and replace the text in this reply?' : 'Generate a draft for this email?';
-      if (!confirm(question)) return;
-      waitForDrafts('Generating draft…',()=>{
+      const hasDraft = Boolean(reply.value.trim());
+      const question = hasDraft ? 'This email already has a draft. Replace it with an AI-generated reply?' : 'Generate an AI draft for this email?';
+      confirmDraft(question,[['generate',hasDraft?'Replace draft':'Generate draft']],()=>waitForDrafts('Generating draft…',()=>{
         reply.value = generate(messages[selected]);
         reply.oninput();
         const current = load();
@@ -226,7 +254,7 @@ function render() {
         trackDrafting(current[id],'individual',1);
         save(current);
         reply.focus();
-      });
+      }));
     };
     compose.onsubmit = event => {
       event.preventDefault();
@@ -258,11 +286,12 @@ function render() {
     delete record.initialDraft;
   }));
   function runBulkAction(send) {
-    const action = send ? 'Draft and send replies to all remaining emails?' : 'Generate drafts for all remaining emails?';
-    if (!confirm(action)) return;
     const hasDrafts = messages.some((_,i)=>!p.review[i] && p.drafts?.[i]?.trim());
-    const replace = hasDrafts && confirm('Replace existing drafts? Choose Cancel to keep them and continue.');
-    waitForDrafts(send ? 'Drafting and sending replies…' : 'Generating drafts…',()=>{
+    const action = send ? 'Draft and send replies to all remaining emails?' : 'Generate drafts for all remaining emails?';
+    const message = hasDrafts ? action + ' Some emails already have drafts. Keep them or replace them with new AI drafts.' : action;
+    const options = hasDrafts ? [['keep','Keep existing drafts'],['replace','Replace existing drafts']] : [['keep',send?'Draft and send':'Generate drafts']];
+    confirmDraft(message,options,choice=>waitForDrafts(send ? 'Drafting and sending replies…' : 'Generating drafts…',()=>{
+      const replace = choice === 'replace';
       update(record=>{
         const drafts = record.drafts ??= {};
         const sources = record.draftSources ??= {};
@@ -288,7 +317,7 @@ function render() {
         }
       });
       if (!send) document.querySelector('#generate-all')?.focus();
-    });
+    }));
   }
   document.querySelector('#generate-all')?.addEventListener('click',()=>runBulkAction(false));
   document.querySelector('#auto')?.addEventListener('click',()=>runBulkAction(true));
