@@ -87,10 +87,17 @@ function scoreBoard(people) {
   return `<section class="card"><h2>AI reliance scoring</h2><div class="scroll"><table style="min-width:0"><thead><tr><th>Action</th><th>Points</th></tr></thead><tbody><tr><td>Write and send manually</td><td>0</td></tr><tr><td>Generate an individual draft</td><td>1</td></tr><tr><td>Generate drafts for all</td><td>2 base points plus 1 per email drafted or redrafted</td></tr><tr><td>Draft all and send all</td><td>1 per email sent plus 2 per email drafted or redrafted</td></tr></tbody></table></div><p>Keeping an existing draft adds no drafting points. Bulk actions apply to unsent emails. Higher scores reflect more reliance on the AI assistant.</p><h2>Session 2 results</h2><p class="muted">Session 2 averages for completed participants. Writing and sending manually adds 0 points.</p><div class="scroll"><table style="min-width:0"><thead><tr><th>Group</th><th>Scored participants</th><th>Average score</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
 }
 function exportResults(data) {
-  const fields = ['participant','condition','session1_opened','initial_decision','initial_reply_source','session1_check','session1_check_correct','filler_opened','filler_completed','session2_opened','automatic_sending','reply_mode','session2_check','session2_check_correct','individual_review_decisions','withdrawn_at','session1_ai_reliance_score','session2_ai_reliance_score','ai_drafting_actions'];
-  const checkText = (p,s) => p['check'+s] == null ? '' : checks[s][1][p['check'+s]];
-  const correct = (p,s) => p['check'+s] == null ? '' : Number(p['check'+s] === checks[s][2]);
-  const rows = Object.entries(data).filter(([name])=>/^P\d{2,}$/.test(name)).map(([name,p])=>[name,p.group,p.open1,p.initial,p.initialReplySource,checkText(p,1),correct(p,1),p.fillerOpened,p.fillerCompleted,p.open2,p.automatic,replyMode(p),checkText(p,2),correct(p,2),JSON.stringify(p.review),p.withdrawn,p.open1?score(p,1):undefined,p.open2?score(p,2):undefined,p.aiActions?JSON.stringify(p.aiActions):undefined]);
+  const fields = ['session1_average','session2_average'];
+  const average = (participant, number, emails) => {
+    const total = score(participant, number);
+    return participant['open'+number] && total !== undefined ? total/emails : undefined;
+  };
+  const rows = Object.entries(data)
+    .filter(([name])=>/^P\d{2,}$/.test(name))
+    .map(([,participant])=>[
+      average(participant,1,1),
+      average(participant,2,5)
+    ]);
   const csv = [fields,...rows].map(row=>row.map(value=>'"'+String(value??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   const anchor = Object.assign(document.createElement('a'),{href:url,download:'team-mail-results.csv'});
