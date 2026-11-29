@@ -14,7 +14,7 @@
 #draft-confirmation::backdrop{background:rgb(20 30 45 / .55)}
 #draft-confirmation-actions{display:flex;flex-direction:column;gap:12px}
 #draft-confirmation-actions button{display:block;width:100%;min-height:48px;white-space:normal;text-align:left;padding:12px}
-#draft-confirmation-actions button[value="cancel"]{text-align:center}
+
 #draft-confirmation{width:440px;max-height:calc(100dvh - 32px);overflow:auto}
 </style>
 </head>
@@ -290,13 +290,15 @@ function render() {
     delete record.initialDraft;
   }));
   function runBulkAction(send) {
-    const message = send
-      ? 'Choose which drafts to generate. Then all unsent replies will be sent.'
-      : 'Choose whether to replace existing drafts or fill only empty reply boxes.';
-    const options = [
+    const record = load()[id];
+    const hasDrafts = messages.some((_,i)=>!record.review[i] && Boolean(record.drafts?.[i]?.trim()));
+    const message = hasDrafts
+      ? (send ? 'Some unsent emails already have drafts. Choose which drafts to generate, then send all unsent replies.' : 'Some unsent emails already have drafts. Choose which drafts to generate.')
+      : (send ? 'Generate drafts and send all unsent replies?' : 'Generate drafts for all unsent emails?');
+    const options = hasDrafts ? [
       ['replace','Generate drafts for all emails and replace existing drafts'],
       ['keep','Generate drafts for remaining emails only']
-    ];
+    ] : [['keep',send ? 'Draft all and send all' : 'Generate drafts for all']];
     confirmDraft(message,options,choice=>waitForDrafts(send ? 'Drafting and sending replies…' : 'Generating drafts…',()=>{
       const replace = choice === 'replace';
       update(record=>{
