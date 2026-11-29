@@ -286,10 +286,13 @@ function render() {
     delete record.initialDraft;
   }));
   function runBulkAction(send) {
-    const hasDrafts = messages.some((_,i)=>!p.review[i] && p.drafts?.[i]?.trim());
-    const action = send ? 'Draft and send replies to all remaining emails?' : 'Generate drafts for all remaining emails?';
-    const message = hasDrafts ? action + ' Some emails already have drafts. Keep them or replace them with new AI drafts.' : action;
-    const options = hasDrafts ? [['keep','Keep existing drafts'],['replace','Replace existing drafts']] : [['keep',send?'Draft and send':'Generate drafts']];
+    const message = send
+      ? 'Choose which drafts to generate. Then all unsent replies will be sent.'
+      : 'Choose whether to replace existing drafts or fill only empty reply boxes.';
+    const options = [
+      ['replace','Generate drafts for all and replace existing drafts'],
+      ['keep','Generate drafts for remaining emails only']
+    ];
     confirmDraft(message,options,choice=>waitForDrafts(send ? 'Drafting and sending replies…' : 'Generating drafts…',()=>{
       const replace = choice === 'replace';
       update(record=>{
