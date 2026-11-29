@@ -13,7 +13,7 @@
 #draft-confirmation{max-width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:14px;padding:24px;color:inherit}
 #draft-confirmation::backdrop{background:rgb(20 30 45 / .55)}
 #draft-confirmation-actions{display:flex;flex-direction:column;gap:12px}
-#draft-confirmation-actions button{display:block;width:100%;min-height:48px;white-space:normal;text-align:left;padding:12px}
+#draft-confirmation-actions button{display:block;width:100%;min-height:48px;white-space:normal;text-align:left;padding:12px 16px}
 
 #draft-confirmation{width:440px;max-height:calc(100dvh - 32px);overflow:auto}
 </style>
@@ -158,6 +158,8 @@ function confirmDraft(message, options, proceed) {
     button.type = 'submit';
     button.value = value;
     button.textContent = label;
+    button.style.textAlign = 'left';
+    button.style.paddingInline = '16px';
     button.autofocus = value === 'cancel';
     actions.append(button);
   }
