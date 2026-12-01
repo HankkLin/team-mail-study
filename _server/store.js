@@ -14,7 +14,8 @@ function pathname() {
   return 'team-mail/v1/verification/'+deployment+'.json';
 }
 export async function readStore() {
-  const blob = await get(pathname(),{access:'private',useCache:false});
+  // Conditional writes require the strong tag of the uncompressed representation.
+  const blob = await get(pathname(),{access:'private',useCache:false,headers:{'Accept-Encoding':'identity'}});
   if (!blob) return {data:empty(),etag:null};
   return {data:await new Response(blob.stream).json(),etag:blob.blob.etag};
 }
