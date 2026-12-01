@@ -1,0 +1,14 @@
+{
+  "outputDirectory": "dist",
+  "buildCommand": "npm run build",
+  "rewrites": [
+    {
+      "source": "/research",
+      "destination": "/api/study?route=research"
+    },
+    {
+      "source": "/api/:action((?:submit|login|callback|legacy|export|clear|logout))",
+      "destination": "/api/study?route=:action"
+    }
+  ]
+}

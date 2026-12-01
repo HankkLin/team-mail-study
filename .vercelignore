@@ -1,0 +1,9 @@
+node_modules
+dist
+.env*
+_tests
+index.html
+participant.js
+legacy*
+study-config.js
+README.md
