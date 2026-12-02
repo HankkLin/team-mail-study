@@ -33,10 +33,23 @@ export function showTutorial(session, finish) {
       top=Math.max(12,(height-h-note.offsetHeight-12)/2);
     }
     Object.assign(highlight.style,{left:left+'px',top:top+'px',width:w+'px',height:h+'px'});
-    const below = top+h+12;
-    const y = below+note.offsetHeight<=height-8 ? below : top-note.offsetHeight-12;
-    note.style.top=Math.max(8,Math.min(y,height-note.offsetHeight-8))+'px';
-    note.style.left=Math.max(8,Math.min(left,width-note.offsetWidth-8))+'px';
+    note.style.maxHeight='';
+    const gap=12, margin=8;
+    const below=height-(top+h)-gap-margin;
+    const above=top-gap-margin;
+    let x=Math.max(margin,Math.min(left,width-note.offsetWidth-margin));
+    let y;
+    if (Math.max(below,above)<note.offsetHeight &&
+        (left>=note.offsetWidth+gap+margin || width-left-w>=note.offsetWidth+gap+margin)) {
+      x=left>=note.offsetWidth+gap+margin ? left-gap-note.offsetWidth : left+w+gap;
+      y=Math.max(margin,Math.min(top,height-note.offsetHeight-margin));
+    } else {
+      const useBelow=below>=note.offsetHeight || below>=above;
+      note.style.maxHeight=Math.max(1,useBelow ? below : above)+'px';
+      y=useBelow ? top+h+gap : top-gap-note.offsetHeight;
+    }
+    note.style.top=y+'px';
+    note.style.left=x+'px';
   }
   function display() {
     const [selector,title,description] = steps[index];
