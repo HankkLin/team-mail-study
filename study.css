@@ -12,3 +12,12 @@
 #draft-confirmation{width:440px;max-height:calc(100dvh - 32px);overflow:auto}
 
 [hidden]{display:none!important}
+
+#reply::placeholder{color:#687486;opacity:1}
+html.tour-open{overflow:hidden}
+.inbox-tour[open]{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;color:inherit}
+.inbox-tour::backdrop{background:transparent}
+.tour-highlight{position:absolute;box-sizing:border-box;border-radius:8px;outline:3px solid #a7c8ff;box-shadow:0 0 0 200vmax rgba(10,18,34,.78);pointer-events:none}
+.tour-example{display:grid;place-items:center;background:white;color:#25334a;font-weight:620;border:1px solid #aebbd0}
+.tour-note{position:absolute;box-sizing:border-box;width:min(310px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;background:white;border-radius:12px;padding:15px 18px;box-shadow:0 8px 24px #0003}
+.tour-note small{color:#536176}.tour-note h2{margin:2px 0 6px}.tour-note p{margin:0 0 10px}.tour-note button{display:block;margin-left:auto;min-width:42px}

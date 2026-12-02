@@ -1,3 +1,4 @@
+import {showTutorial} from './tutorial.js';
 import {confirmAction} from './confirmation.js';
 import {collectorOrigin} from './study-config.js';
 const app = document.querySelector('#app');
@@ -139,7 +140,7 @@ function render() {
   <article class="card"><h2>${subject}</h2><p class="muted">From ${sender}</p><p>Hi,</p><p>${body}</p><p>Thanks,<br>${sender.split(' ')[0]}</p>
   ${status?`<p role="status">${status==='approved'?'Reply sent':'Reply skipped'}</p>`:`<form id="compose">
     <label for="reply"><strong>Your reply</strong></label>
-    <textarea id="reply" rows="5" required style="display:block;width:100%;margin-top:6px;font:inherit;resize:vertical"></textarea>
+    <textarea placeholder="Use Generate draft for an AI suggestion, or write your own reply." id="reply" rows="5" required style="display:block;width:100%;margin-top:6px;font:inherit;resize:vertical"></textarea>
     <div class="actions"><button class="primary">Send</button><button type="button" id="generate">Generate draft</button>${session===1?'<button type="button" id="skip">Continue without sending</button>':''}</div>
   </form>`}</article>
   <aside class="sidebar"><section class="card"><h2>Team availability</h2>
@@ -239,6 +240,11 @@ function render() {
   }
   document.querySelector('#generate-all')?.addEventListener('click',()=>runBulkAction(false));
   document.querySelector('#auto')?.addEventListener('click',()=>runBulkAction(true));
+  if (!p.tutorials?.[session]) showTutorial(session,()=>{
+    const current=load();
+    (current.tutorials ??= {})[session]=true;
+    save(current);
+  });
 }
 
 async function start() {
