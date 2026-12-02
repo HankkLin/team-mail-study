@@ -1,10 +1,12 @@
-const steps = [
+const allSteps = [
   ['#generate', 'Generate draft', 'Write an AI draft for this email. You can edit it before you send.'],
   ['#generate-all', 'Generate drafts for all', 'Draft replies for all unsent emails. You can keep existing drafts and review each reply before sending.'],
   ['#auto', 'Draft all and send all', 'Draft and send every remaining reply in the simulation after confirmation. You can keep or replace existing drafts.']
 ];
 
 export function showTutorial(session, finish) {
+  const steps = session===1 ? allSteps.slice(0,1) : allSteps;
+  const lastStep = steps.length-1;
   const startY = window.scrollY;
   const dialog = document.createElement('dialog');
   dialog.className = 'inbox-tour';
@@ -26,7 +28,7 @@ export function showTutorial(session, finish) {
       const rect = target.getBoundingClientRect();
       left=rect.left; top=rect.top; w=rect.width; h=rect.height;
     } else {
-      // Show the unavailable bulk controls as inert examples in the initial inbox.
+      // A resumed inbox may already have sent the currently selected email.
       w=Math.min(245,width-32); h=46; left=(width-w)/2;
       top=Math.max(12,(height-h-note.offsetHeight-12)/2);
     }
@@ -41,11 +43,11 @@ export function showTutorial(session, finish) {
     const preview = !document.querySelector(selector);
     highlight.classList.toggle('tour-example',preview);
     highlight.textContent=preview ? title : '';
-    note.querySelector('small').textContent=(index+1)+' of 3';
+    note.querySelector('small').textContent=(index+1)+' of '+steps.length;
     note.querySelector('h2').textContent=title;
-    note.querySelector('p').textContent=(preview && session===1 ? 'In the five-email task: ' : '')+description;
-    next.textContent=index===2 ? 'Begin task' : '→';
-    next.setAttribute('aria-label',index===2 ? 'Begin task' : 'Next step');
+    note.querySelector('p').textContent=description;
+    next.textContent=index===lastStep ? 'Begin task' : '→';
+    next.setAttribute('aria-label',index===lastStep ? 'Begin task' : 'Next step');
     position();
   }
   dialog.addEventListener('cancel',event=>event.preventDefault());
@@ -55,7 +57,7 @@ export function showTutorial(session, finish) {
   next.focus({preventScroll:true});
   window.addEventListener('resize',position);
   next.onclick=()=>{
-    if (index<2) {index++;display();return;}
+    if (index<lastStep) {index++;display();return;}
     window.removeEventListener('resize',position);
     dialog.close();
     dialog.remove();
